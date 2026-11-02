@@ -27,6 +27,7 @@ export function createAppController({ api, view, validateDraft = validateTaskDra
   let currentFilters = {};
   let editingId = null;
   let currentAbortController = null;
+  let currentLoadId = 0;
 
   const controller = {
     async start(filters = {}) {
@@ -45,29 +46,31 @@ export function createAppController({ api, view, validateDraft = validateTaskDra
       }
       currentAbortController = new AbortController();
       const signal = currentAbortController.signal;
+      currentLoadId += 1;
+      const loadId = currentLoadId;
 
       view.setListState("loading");
 
       try {
         if (currentCategories === null) {
           const res = await api.loadInitialData(currentFilters, { signal });
-          if (signal.aborted) return;
+          if (signal.aborted || loadId !== currentLoadId) return;
           currentCategories = res.categories;
           currentTasks = res.tasks;
           view.setCategories(currentCategories);
-          view.setTasks(currentTasks, currentFilters);
+          view.setTasks(currentTasks, currentCategories);
           view.setTotal(res.meta.total);
           view.setListState(currentTasks.length > 0 ? "ready" : "empty");
         } else {
           const res = await api.getTasks(currentFilters, { signal });
-          if (signal.aborted) return;
+          if (signal.aborted || loadId !== currentLoadId) return;
           currentTasks = res.tasks;
-          view.setTasks(currentTasks, currentFilters);
+          view.setTasks(currentTasks, currentCategories);
           view.setTotal(res.meta.total);
           view.setListState(currentTasks.length > 0 ? "ready" : "empty");
         }
       } catch (err) {
-        if (signal.aborted || (err instanceof ApiError && err.kind === "aborted")) {
+        if (signal.aborted || loadId !== currentLoadId || (err instanceof ApiError && err.kind === "aborted")) {
           return;
         }
         view.setListState("error", messageForError(err));
